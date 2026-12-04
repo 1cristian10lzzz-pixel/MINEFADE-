@@ -1,0 +1,26 @@
+# Minefade data mod v1
+# Mod de prueba: verifica importacion, activacion y aplicacion de ajustes.
+# Es un perfil de datos seguro: no ejecuta scripts ni codigo nativo.
+id=prueba_mods_minefade
+name=Prueba de Mods
+version=1.0
+description=Mod de prueba para comprobar importacion, activacion, poblacion y ajustes basicos de Minefade.
+icon=magic
+enabled=false
+
+# Fauna: valores moderados para comprobar los ajustes de aparicion.
+spawn.sheep=6
+spawn.cow=5
+spawn.pig=4
+spawn.bird=3
+spawn.rabbit=2
+
+# Hostiles: presencia reducida para una prueba controlada.
+spawn.zombie=2
+spawn.skeleton=1
+
+# Ajustes ligeros de movimiento y ritmo del mundo.
+player.speed=1.03
+player.jump=1.02
+entity.speed=1.05
+world.day_speed=0.95
