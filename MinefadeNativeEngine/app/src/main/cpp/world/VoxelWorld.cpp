@@ -448,6 +448,7 @@ void VoxelWorld::StartNextChunkJob() {
         const int chunkZ = key.second;
         ChunkJob job;
         job.key = key;
+        job.generationEpoch = generationEpoch_;
         try {
             job.future = std::async(std::launch::async, [this, chunkX, chunkZ]() {
                 return MakeChunk(chunkX, chunkZ);
@@ -465,6 +466,9 @@ void VoxelWorld::RequestGenerateAround(int worldX, int worldZ, int radiusInChunk
     const int centerX = FloorDiv(worldX, kChunkSize);
     const int centerZ = FloorDiv(worldZ, kChunkSize);
     radiusInChunks = std::clamp(radiusInChunks, 0, 8);
+    // Invalidate jobs requested around the player's previous position. They
+    // may finish, but their results must not be inserted into the active world.
+    ++generationEpoch_;
     generationQueue_.clear();
     queuedChunks_.clear();
 
@@ -475,7 +479,9 @@ void VoxelWorld::RequestGenerateAround(int worldX, int worldZ, int radiusInChunk
             if (chunks_.find(key) != chunks_.end()) continue;
             const bool alreadyBuilding = std::any_of(
                 pendingChunkJobs_.begin(), pendingChunkJobs_.end(),
-                [&key](const ChunkJob& job) { return job.key == key; });
+                [this, &key](const ChunkJob& job) {
+                    return job.key == key && job.generationEpoch == generationEpoch_;
+                });
             if (alreadyBuilding) continue;
             missing.push_back(key);
         }
@@ -499,22 +505,29 @@ bool VoxelWorld::PumpChunkGeneration() {
         if (job.future.valid() &&
             job.future.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             const auto key = job.key;
+            const bool resultIsCurrent = job.generationEpoch == generationEpoch_;
             try {
                 Chunk chunk = job.future.get();
-                queuedChunks_.erase(key);
-                const auto completedKey = std::make_pair(chunk.x, chunk.z);
-                if (chunks_.find(completedKey) == chunks_.end()) {
-                    chunks_.emplace(completedKey, std::move(chunk));
-                    addedChunk = true;
+                if (resultIsCurrent) {
+                    queuedChunks_.erase(key);
+                    const auto completedKey = std::make_pair(chunk.x, chunk.z);
+                    if (chunks_.find(completedKey) == chunks_.end()) {
+                        chunks_.emplace(completedKey, std::move(chunk));
+                        addedChunk = true;
+                    }
                 }
+                // Stale results are intentionally discarded: a newer request
+                // has already established a closer, more relevant chunk window.
             } catch (...) {
-                // A worker failure should not permanently stop terrain streaming.
-                asyncGenerationDisabled_ = true;
-                queuedChunks_.erase(key);
-                if (chunks_.find(key) == chunks_.end()) {
-                    Chunk chunk = MakeChunk(key.first, key.second);
-                    chunks_.emplace(key, std::move(chunk));
-                    addedChunk = true;
+                if (resultIsCurrent) {
+                    // A worker failure should not permanently stop terrain streaming.
+                    asyncGenerationDisabled_ = true;
+                    queuedChunks_.erase(key);
+                    if (chunks_.find(key) == chunks_.end()) {
+                        Chunk chunk = MakeChunk(key.first, key.second);
+                        chunks_.emplace(key, std::move(chunk));
+                        addedChunk = true;
+                    }
                 }
             }
             pendingChunkJobs_.erase(pendingChunkJobs_.begin() + static_cast<std::ptrdiff_t>(i));
@@ -553,17 +566,22 @@ void VoxelWorld::WaitForChunkGeneration() {
         ChunkJob job = std::move(pendingChunkJobs_.front());
         pendingChunkJobs_.erase(pendingChunkJobs_.begin());
         if (job.future.valid()) {
+            const bool resultIsCurrent = job.generationEpoch == generationEpoch_;
             try {
                 Chunk chunk = job.future.get();
-                queuedChunks_.erase(job.key);
-                const auto key = std::make_pair(chunk.x, chunk.z);
-                if (chunks_.find(key) == chunks_.end()) chunks_.emplace(key, std::move(chunk));
+                if (resultIsCurrent) {
+                    queuedChunks_.erase(job.key);
+                    const auto key = std::make_pair(chunk.x, chunk.z);
+                    if (chunks_.find(key) == chunks_.end()) chunks_.emplace(key, std::move(chunk));
+                }
             } catch (...) {
-                asyncGenerationDisabled_ = true;
-                queuedChunks_.erase(job.key);
-                if (chunks_.find(job.key) == chunks_.end()) {
-                    Chunk chunk = MakeChunk(job.key.first, job.key.second);
-                    chunks_.emplace(job.key, std::move(chunk));
+                if (resultIsCurrent) {
+                    asyncGenerationDisabled_ = true;
+                    queuedChunks_.erase(job.key);
+                    if (chunks_.find(job.key) == chunks_.end()) {
+                        Chunk chunk = MakeChunk(job.key.first, job.key.second);
+                        chunks_.emplace(job.key, std::move(chunk));
+                    }
                 }
             }
         }
