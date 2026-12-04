@@ -1,0 +1,24 @@
+# Reinos Medievales — perfil de supervivencia
+id=reinos_medievales
+name=Reinos Medievales
+version=1.0
+description=Perfil medieval de supervivencia: fauna equilibrada, noches peligrosas y movimiento ligeramente mas pesado.
+icon=tool
+enabled=false
+
+# Fauna de granja y ambientacion
+spawn.sheep=5
+spawn.cow=4
+spawn.pig=3
+spawn.bird=2
+spawn.rabbit=1
+
+# Amenaza nocturna: moderada, sin saturar el mundo
+spawn.zombie=3
+spawn.skeleton=2
+
+# Ritmo de aventura y combate
+player.speed=0.96
+player.jump=0.95
+entity.speed=1.08
+world.day_speed=0.90
