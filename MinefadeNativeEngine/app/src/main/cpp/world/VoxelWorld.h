@@ -126,11 +126,15 @@ private:
     std::set<std::pair<int, int>> queuedChunks_;
     struct ChunkJob {
         std::pair<int, int> key;
+        std::uint64_t generationEpoch{0};
         std::future<Chunk> future;
     };
     static constexpr std::size_t kChunkWorkerCount = 2;
     static constexpr std::size_t kMeshWorkerCount = 2;
     std::vector<ChunkJob> pendingChunkJobs_;
+    // Incremented whenever the player's requested chunk window changes.
+    // Results from older windows are discarded instead of polluting the world.
+    std::uint64_t generationEpoch_{0};
     bool asyncGenerationDisabled_{false};
 };
 
